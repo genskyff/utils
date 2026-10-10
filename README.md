@@ -23,5 +23,5 @@ pnpm install
 To run any of the scripts, use the following command:
 
 ```shell
-node <script> [options]
+node scripts/<script> [options]
 ```

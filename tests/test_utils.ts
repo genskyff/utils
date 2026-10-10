@@ -17,7 +17,7 @@ interface CommandOptions {
 }
 
 export const scriptPath = (name: string): string => {
-  return join(import.meta.dirname, '..', name);
+  return join(import.meta.dirname, '..', 'scripts', name);
 };
 
 export const runScript = async (

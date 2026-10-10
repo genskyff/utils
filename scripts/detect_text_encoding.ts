@@ -6,7 +6,7 @@ import { detectFile } from 'chardet';
 import Table from 'cli-table3';
 import iconv from 'iconv-lite';
 
-import { walk } from './lib/walk.ts';
+import { walk } from '../lib/walk.ts';
 
 interface Options {
   ext: string;

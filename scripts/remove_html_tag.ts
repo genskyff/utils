@@ -6,7 +6,7 @@ import { Command, InvalidArgumentError, Option } from '@commander-js/extra-typin
 import Table from 'cli-table3';
 import { Window } from 'happy-dom';
 
-import { walk } from './lib/walk.ts';
+import { walk } from '../lib/walk.ts';
 
 interface Options {
   ext: string;

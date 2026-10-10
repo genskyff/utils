@@ -7,7 +7,7 @@ import { parse } from '@babel/parser';
 import traverse, { type NodePath } from '@babel/traverse';
 import * as t from '@babel/types';
 
-import { walk } from './lib/walk.ts';
+import { walk } from '../lib/walk.ts';
 
 const CONFIG = {
   dir: './target',

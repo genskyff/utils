@@ -4,7 +4,10 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 test('export_pdf_bookmark prints nested Acrobat bookmarks', async () => {
-  const source = await readFile(new URL('../export_pdf_bookmark.js', import.meta.url), 'utf8');
+  const source = await readFile(
+    new URL('../scripts/export_pdf_bookmark.js', import.meta.url),
+    'utf8',
+  );
   const lines: string[] = [];
   const acrobatConsole = {
     println: (value: string) => {
