@@ -1,13 +1,8 @@
-import { strict as assert } from "node:assert";
-
-const decoder = new TextDecoder();
-
-export const scriptTestPermissions = {
-  read: true,
-  write: true,
-  run: true,
-  env: true,
-} as const;
+import { strict as assert } from 'node:assert';
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export interface CommandResult {
   code: number;
@@ -21,8 +16,8 @@ interface CommandOptions {
   env?: Record<string, string>;
 }
 
-export const scriptSpecifier = (name: string): string => {
-  return new URL(`../${name}`, import.meta.url).href;
+export const scriptPath = (name: string): string => {
+  return join(import.meta.dirname, '..', name);
 };
 
 export const runScript = async (
@@ -30,33 +25,34 @@ export const runScript = async (
   args: string[] = [],
   options: CommandOptions = {},
 ): Promise<CommandResult> => {
-  return await runCommand(Deno.execPath(), [
-    "run",
-    "-A",
-    scriptSpecifier(name),
-    ...args,
-  ], options);
+  return await runCommand(process.execPath, [scriptPath(name), ...args], options);
 };
 
-export const runCommand = async (
+export const runCommand = (
   command: string,
   args: string[] = [],
   options: CommandOptions = {},
 ): Promise<CommandResult> => {
-  const output = await new Deno.Command(command, {
-    args,
-    cwd: options.cwd,
-    env: options.env,
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
+  return new Promise((resolve, reject) => {
+    execFile(
+      command,
+      args,
+      {
+        cwd: options.cwd,
+        env: options.env && { ...process.env, ...options.env },
+        encoding: 'utf8',
+      },
+      (error, stdout, stderr) => {
+        const code = error ? error.code : 0;
+        if (typeof code !== 'number') {
+          reject(error);
+          return;
+        }
 
-  return {
-    code: output.code,
-    success: output.success,
-    stdout: decoder.decode(output.stdout),
-    stderr: decoder.decode(output.stderr),
-  };
+        resolve({ code, success: code === 0, stdout, stderr });
+      },
+    );
+  });
 };
 
 export const assertSuccess = (result: CommandResult): void => {
@@ -67,14 +63,12 @@ export const assertSuccess = (result: CommandResult): void => {
   );
 };
 
-export const withTempDir = async <T>(
-  fn: (dir: string) => Promise<T>,
-): Promise<T> => {
-  const dir = await Deno.makeTempDir({ prefix: "utils_test_" });
+export const withTempDir = async <T>(fn: (dir: string) => Promise<T>): Promise<T> => {
+  const dir = await mkdtemp(join(tmpdir(), 'utils_test_'));
 
   try {
     return await fn(dir);
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await rm(dir, { recursive: true });
   }
 };

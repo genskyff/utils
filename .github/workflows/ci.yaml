@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - "**"
+      - '**'
 
 permissions:
   contents: read
@@ -21,7 +21,10 @@ jobs:
         uses: jdx/mise-action@v4
 
       - name: Install packages
-        run: deno install --frozen
+        run: pnpm install --frozen-lockfile
+
+      - name: Run check
+        run: pnpm check
 
       - name: Run test
-        run: deno run test
+        run: pnpm test

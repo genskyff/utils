@@ -12,16 +12,16 @@ This project contains various utility scripts for different tasks.
 
 ## Usage
 
-Install [Deno](https://docs.deno.com/runtime/) before running the scripts.
-
-Install packages using the following command:
+Node.js and pnpm are managed by [mise](https://mise.jdx.dev/). Install them and
+the packages using the following commands:
 
 ```shell
-deno install
+mise install
+pnpm install
 ```
 
 To run any of the scripts, use the following command:
 
 ```shell
-deno run -A <script> [options]
+node <script> [options]
 ```

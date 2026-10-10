@@ -1,36 +1,27 @@
-import { strict as assert } from "node:assert";
-import { scriptTestPermissions } from "./test_utils.ts";
+import { strict as assert } from 'node:assert';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 
-Deno.test({
-  name: "export_pdf_bookmark prints nested Acrobat bookmarks",
-  permissions: scriptTestPermissions,
-  fn: async () => {
-    const source = await Deno.readTextFile(
-      new URL("../export_pdf_bookmark.js", import.meta.url),
-    );
-    const lines: string[] = [];
-    const acrobatConsole = {
-      println: (value: string) => {
-        lines.push(value);
+test('export_pdf_bookmark prints nested Acrobat bookmarks', async () => {
+  const source = await readFile(new URL('../export_pdf_bookmark.js', import.meta.url), 'utf8');
+  const lines: string[] = [];
+  const acrobatConsole = {
+    println: (value: string) => {
+      lines.push(value);
+    },
+  };
+  const bookmarkRoot = {
+    children: [
+      {
+        name: 'Chapter 1',
+        children: [{ name: 'Section 1.1' }],
       },
-    };
-    const bookmarkRoot = {
-      children: [
-        {
-          name: "Chapter 1",
-          children: [{ name: "Section 1.1" }],
-        },
-        { name: "Appendix" },
-      ],
-    };
+      { name: 'Appendix' },
+    ],
+  };
 
-    const executeAcrobatScript = new Function("console", source);
-    executeAcrobatScript.call({ bookmarkRoot }, acrobatConsole);
+  runInNewContext(source, { bookmarkRoot, console: acrobatConsole });
 
-    assert.deepEqual(lines, [
-      "Chapter 1",
-      "  Section 1.1",
-      "Appendix",
-    ]);
-  },
+  assert.deepEqual(lines, ['Chapter 1', '  Section 1.1', 'Appendix']);
 });

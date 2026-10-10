@@ -1,26 +1,30 @@
-import { walk } from "jsr:@std/fs/walk";
-import { resolve } from "jsr:@std/path";
-import { generate } from "npm:@babel/generator";
-import { parse } from "npm:@babel/parser";
-import traverse from "npm:@babel/traverse";
-import t from "npm:@babel/types";
+import { readFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+import { generate } from '@babel/generator';
+import { parse } from '@babel/parser';
+import traverse, { type NodePath } from '@babel/traverse';
+import * as t from '@babel/types';
+
+import { walk } from './lib/walk.ts';
 
 const CONFIG = {
-  dir: "./target",
-  exts: [".js", ".jsx"],
+  dir: './target',
+  exts: ['.js', '.jsx'],
   dryRun: true,
 };
 
-// @ts-expect-error:
-const collectPipelineChain = (path) => {
+type Operands = [t.Expression, ...t.Expression[]];
+
+const collectPipelineChain = (path: NodePath<t.BinaryExpression>) => {
   let current = path;
 
   const operands = collectNestedPipeline(current.node);
 
   while (
-    current.parentPath &&
-    t.isBinaryExpression(current.parentPath.node) &&
-    current.parentPath.node.operator === "|>" &&
+    current.parentPath?.isBinaryExpression() &&
+    current.parentPath.node.operator === '|>' &&
     current.parentPath.node.left === current.node
   ) {
     current = current.parentPath;
@@ -33,94 +37,76 @@ const collectPipelineChain = (path) => {
   };
 };
 
-// @ts-expect-error:
-const collectNestedPipeline = (expr) => {
-  if (!(t.isBinaryExpression(expr) && expr.operator === "|>")) {
+const collectNestedPipeline = (expr: t.Expression): Operands => {
+  if (!(t.isBinaryExpression(expr) && expr.operator === '|>' && t.isExpression(expr.left))) {
     return [expr];
   }
 
-  // @ts-expect-error:
   const leftOperands = collectNestedPipeline(expr.left);
 
   return [...leftOperands, expr.right];
 };
 
-// @ts-expect-error:
-const createFlowExpression = ({ operands }) => {
+const createFlowExpression = ({ operands }: { operands: Operands }) => {
   const initialValue = operands[0];
   const functions = operands.slice(1);
 
   // create flow(func1, func2, ...)(initialValue)
-  return t.callExpression(t.callExpression(t.identifier("flow"), functions), [
-    initialValue,
-  ]);
+  return t.callExpression(t.callExpression(t.identifier('flow'), functions), [initialValue]);
 };
 
 const processSrc = (src: string) => {
   const ast = parse(src, {
-    sourceType: "module",
-    plugins: [
-      "jsx",
-      ["pipelineOperator", { proposal: "minimal" }],
-      "exportDefaultFrom",
-    ],
+    sourceType: 'module',
+    plugins: ['jsx', ['pipelineOperator', { proposal: 'fsharp' }], 'exportDefaultFrom'],
     tokens: true,
     createParenthesizedExpressions: true,
   });
   let shouldTransform = false;
 
-  traverse.default(ast, {
+  traverse(ast, {
     Program: {
-      // @ts-expect-error:
       exit(path) {
-        if (path.scope.hasBinding("flow")) {
-          const binding = path.scope.getBinding("flow");
+        if (path.scope.hasBinding('flow')) {
+          const binding = path.scope.getBinding('flow');
           if (
             binding &&
-            binding.path.parent.type === "ImportDeclaration" &&
-            (binding.path.parent.source.value === "lodash" ||
-              binding.path.parent.source.value === "lodash/fp")
+            binding.path.parent.type === 'ImportDeclaration' &&
+            (binding.path.parent.source.value === 'lodash' ||
+              binding.path.parent.source.value === 'lodash/fp')
           ) {
             return;
           }
         }
 
-        const needsFlowImport = path.scope.getData("needsFlowImport");
-        if (needsFlowImport) {
+        if (shouldTransform) {
           const importDeclaration = t.importDeclaration(
-            [t.importSpecifier(t.identifier("flow"), t.identifier("flow"))],
-            t.stringLiteral("lodash/fp"),
+            [t.importSpecifier(t.identifier('flow'), t.identifier('flow'))],
+            t.stringLiteral('lodash/fp'),
           );
-          const bodyStatements = path.get("body");
-          let lastImportIndex = -1;
+          const lastImport = path
+            .get('body')
+            .findLast((statement) => statement.isImportDeclaration());
 
-          for (let i = 0; i < bodyStatements.length; i++) {
-            if (bodyStatements[i].isImportDeclaration()) {
-              lastImportIndex = i;
-            }
-          }
-
-          if (lastImportIndex >= 0) {
-            path.get("body")[lastImportIndex].insertAfter(importDeclaration);
+          if (lastImport) {
+            lastImport.insertAfter(importDeclaration);
           } else {
-            path.unshiftContainer("body", importDeclaration);
+            path.unshiftContainer('body', importDeclaration);
           }
         }
       },
     },
 
     BinaryExpression: {
-      // @ts-expect-error:
       exit(path) {
         const { node } = path;
-        if (node.operator !== "|>") {
+        if (node.operator !== '|>') {
           return;
         }
 
         shouldTransform = true;
-        path.scope.getProgramParent().setData("needsFlowImport", true);
 
-        if (t.isBinaryExpression(node.left) && node.left.operator === "|>") {
+        if (t.isBinaryExpression(node.left) && node.left.operator === '|>') {
           return;
         }
 
@@ -131,12 +117,8 @@ const processSrc = (src: string) => {
     },
   });
 
-  const { code } = generate(
-    ast,
-    { retainLines: true, experimental_preserveFormat: true },
-    src,
-  );
-  return [shouldTransform, code];
+  const { code } = generate(ast, { retainLines: true, experimental_preserveFormat: true }, src);
+  return [shouldTransform, code] as const;
 };
 
 const run = async () => {
@@ -148,30 +130,30 @@ const run = async () => {
 
   try {
     for await (const file of files) {
-      const src = Deno.readTextFileSync(file.path);
+      const src = readFileSync(file.path, 'utf8');
       const [shouldTransform, code] = processSrc(src);
 
       if (shouldTransform && CONFIG.dryRun) {
         count++;
-        console.log("-".repeat(file.path.length));
+        console.log('-'.repeat(file.path.length));
         console.log(file.path);
-        console.log("-".repeat(file.path.length));
+        console.log('-'.repeat(file.path.length));
         console.log(code);
         console.log();
       } else if (shouldTransform) {
         count++;
         console.log(`Processing ${file.path}`);
-        await Deno.writeTextFile(file.path, code);
+        await writeFile(file.path, code);
       }
     }
-    console.log("-".repeat(40));
+    console.log('-'.repeat(40));
     console.log(`Processed ${count} files.`);
     if (CONFIG.dryRun && count > 0) {
-      console.log("Dry run, no files were modified.");
-      console.log("set CONFIG.dryRun = false to apply changes.");
+      console.log('Dry run, no files were modified.');
+      console.log('set CONFIG.dryRun = false to apply changes.');
     }
   } catch (error) {
-    console.error("An error occurred:\n", error);
+    console.error('An error occurred:\n', error);
   }
 };
 
