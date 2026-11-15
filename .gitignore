@@ -1,11 +1,3 @@
-# Local
-.DS_Store
-*.local*
-*.log*
-
+/tmp
 node_modules
 .pnpm-store
-/examples
-
-# IDE
-.idea
