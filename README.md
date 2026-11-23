@@ -9,6 +9,7 @@ This project contains various utility scripts for different tasks.
 - `remove_html_tag`: Removes HTML tags from files in a directory.
 - `find_keyword_in_commit`: Searches for a keyword in Git commit messages.
 - `export_pdf_bookmark`: Exports bookmarks from a PDF file.
+- `gpu_burn`: Keeps the GPU at full compute load with a WebGPU compute shader.
 
 ## Usage
 
